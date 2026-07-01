@@ -10,6 +10,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "generate-icons": "node scripts/generate-icons.mjs",
+    "test:unit": "tsx --test src/lib/*.test.ts",
     "test": "playwright test",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
@@ -21,6 +22,8 @@
     "@ducanh2912/next-pwa": "^10.2.9",
     "@tailwindcss/postcss": "^4.1.18",
     "@tempo/shared": "*",
+    "@x402/core": "^2.17.0",
+    "@x402/evm": "^2.17.0",
     "convex": "^1.31.6",
     "next": "15.3.8",
     "pdf-lib": "^1.17.1",
@@ -42,6 +45,7 @@
     "sharp": "^0.34.5",
     "svix": "^1.84.1",
     "tailwindcss": "^3.4.19",
+    "tsx": "^4.22.4",
     "typescript": "^5.9"
   }
 }
