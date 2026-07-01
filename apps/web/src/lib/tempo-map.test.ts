@@ -4,13 +4,29 @@ import assert from 'node:assert/strict';
 import {
   formatTempoMapCard,
   gracefulTempoMapCard,
+  isPrivateNetworkAddress,
   isPdf,
   parseClaudeTempoResponse,
+  resolvePublicPdfUrl,
 } from './tempo-map';
 
 test('detects PDF buffers', () => {
   assert.equal(isPdf(Buffer.from('%PDF-1.7')), true);
   assert.equal(isPdf(Buffer.from('not pdf')), false);
+});
+
+test('rejects private or non-HTTPS PDF URLs', async () => {
+  assert.equal(isPrivateNetworkAddress('127.0.0.1'), true);
+  assert.equal(isPrivateNetworkAddress('192.168.1.10'), true);
+  assert.equal(isPrivateNetworkAddress('8.8.8.8'), false);
+  assert.equal(
+    (await resolvePublicPdfUrl('http://example.com/file.pdf')).ok,
+    false
+  );
+  assert.equal(
+    (await resolvePublicPdfUrl('https://localhost/file.pdf')).ok,
+    false
+  );
 });
 
 test('parses Claude JSON arrays and normalizes sections', () => {

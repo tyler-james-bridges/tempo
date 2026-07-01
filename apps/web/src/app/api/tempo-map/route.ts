@@ -3,6 +3,7 @@ import {
   gracefulTempoMapCard,
   isPdf,
   MAX_PDF_BYTES,
+  resolvePublicPdfUrl,
 } from '@/lib/tempo-map';
 import { preflight, withPayment } from '@/lib/x402';
 
@@ -13,9 +14,9 @@ export const OPTIONS = preflight;
 
 export async function POST(request: Request) {
   return withPayment(request, async () => {
-    const input = await readPdfInput(request);
-    if (!input.ok) return { body: gracefulTempoMapCard(input.message) };
     try {
+      const input = await readPdfInput(request);
+      if (!input.ok) return { body: gracefulTempoMapCard(input.message) };
       return { body: await analyzePdfBase64(input.buffer.toString('base64')) };
     } catch (error) {
       console.error('Tempo Map extraction failed:', error);
@@ -61,11 +62,17 @@ async function readPdfInput(
       : { ok: false, message: 'pdfBase64 is not a valid PDF.' };
   }
   if (body.pdfUrl) {
-    const response = await fetch(body.pdfUrl);
-    if (!response.ok)
+    const publicUrl = await resolvePublicPdfUrl(body.pdfUrl);
+    if (!publicUrl.ok) return { ok: false, message: publicUrl.message };
+    const response = await fetch(publicUrl.url, { redirect: 'error' }).catch(
+      () => null
+    );
+    if (!response || !response.ok)
       return { ok: false, message: 'Could not download the PDF URL.' };
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length > MAX_PDF_BYTES)
+    if (Number(response.headers.get('content-length') || 0) > MAX_PDF_BYTES)
+      return { ok: false, message: 'PDF is too large. Maximum size is 12 MB.' };
+    const buffer = await readLimitedResponse(response);
+    if (!buffer)
       return { ok: false, message: 'PDF is too large. Maximum size is 12 MB.' };
     return isPdf(buffer)
       ? { ok: true, buffer }
@@ -75,4 +82,18 @@ async function readPdfInput(
     ok: false,
     message: 'Provide pdfUrl, pdfBase64, or multipart file.',
   };
+}
+
+async function readLimitedResponse(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return Buffer.from(await response.arrayBuffer());
+  const chunks: Buffer[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks, total);
+    total += value.byteLength;
+    if (total > MAX_PDF_BYTES) return null;
+    chunks.push(Buffer.from(value));
+  }
 }

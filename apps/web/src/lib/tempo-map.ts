@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import Anthropic from '@anthropic-ai/sdk';
 
 export type TempoSection = {
@@ -46,6 +48,49 @@ Capture tempo changes such as ritardando, accelerando, fermata, and new metronom
 
 export function isPdf(buffer: Buffer) {
   return buffer.length >= 5 && buffer.subarray(0, 5).toString() === '%PDF-';
+}
+
+export async function resolvePublicPdfUrl(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { ok: false as const, message: 'pdfUrl must be a valid URL.' };
+  }
+  if (url.protocol !== 'https:') {
+    return {
+      ok: false as const,
+      message: 'pdfUrl must be a public HTTPS URL.',
+    };
+  }
+  if (url.hostname === 'localhost' || isPrivateNetworkAddress(url.hostname)) {
+    return {
+      ok: false as const,
+      message: 'pdfUrl must be publicly reachable.',
+    };
+  }
+  const addresses = await lookup(url.hostname, { all: true }).catch(() => []);
+  if (
+    !addresses.length ||
+    addresses.some(({ address }) => isPrivateNetworkAddress(address))
+  ) {
+    return { ok: false as const, message: 'pdfUrl must resolve publicly.' };
+  }
+  return { ok: true as const, url: url.toString() };
+}
+
+export function isPrivateNetworkAddress(address: string) {
+  if (isIP(address) === 6) return /^(::1|fc|fd|fe80)/i.test(address);
+  if (isIP(address) !== 4) return false;
+  const [a, b] = address.split('.').map(Number);
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  );
 }
 
 export function parseClaudeTempoResponse(responseText: string): {
